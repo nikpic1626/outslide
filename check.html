@@ -14,15 +14,16 @@ const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', newCode = () => Array.from({ length: 5 }
 /* How riders reach each other. There are two roads, and everybody opens both at once:
      direct   computer to computer (WebRTC). The quickest, but plenty of home wifi, schools, phone companies and
               whole countries block it, even between two laptops in one room.
-     relay    through a public message server over an ordinary secure web connection (MQTT over WebSocket). If you
-              can open this page you can nearly always use it. Several servers are tried and the first to answer wins.
+     relay    through a public message server over an ordinary secure web connection (WebSocket). If you can open
+              this page you can nearly always use it. The first one, itty-sockets, is a free service made for this;
+              the others are open MQTT servers and only step in when it does not answer.
    You join on whichever works first. While you ride, the direct road is used when it is alive and the relay when it
    is not, and either can take over in the middle of a race. What goes through a relay is locked with a key made
    from the room code, so other people on the same server see only noise.
    To use servers of your own, put a file called relay.txt next to this page. Lines like
      wss://my-server:8884/mqtt name password        a relay, tried before the public ones
    and TURN servers, copied as they come from the service, for the direct road. */
-const LANES = [['wss://broker.emqx.io:8084/mqtt'], ['wss://mqtt.eclipseprojects.io:443/mqtt'], ['wss://broker.hivemq.com:8884/mqtt'], ['wss://test.mosquitto.org:8081/'], ['wss://public.cloud.shiftr.io:443/', 'public', 'public']];
+const LANES = [['wss://itty.ws/c/'], ['wss://public.cloud.shiftr.io:443/', 'public', 'public'], ['wss://test.mosquitto.org:8081/'], ['wss://broker.emqx.io:8084/mqtt']];
 const STUN = { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] };
 function readRelay(text) {                                  // takes it however it was copied: JSON or code
   const out = [], get = (b, k) => { const m = new RegExp(`["']?${k}["']?\\s*:\\s*["'\`]([^"'\`]+)["'\`]`).exec(b); return m ? m[1] : ''; };
@@ -51,6 +52,15 @@ function mqtt([url, user, pass], topics, on) {
     }
   };
   return { get up() { return up && !over; }, get backlog() { return ws.bufferedAmount; }, publish(topic, bytes) { if (up && !over) post(0x30, str(topic), bytes); }, close: end };
+}
+// The same, for itty-sockets: one channel for the whole room, where everybody hears everything and keeps what is theirs
+function itty([url], topics, on) {
+  const cut = topics[0].indexOf('/', topics[0].indexOf('/') + 1), base = topics[0].slice(0, cut), ends = new Set(topics.map(t => t.slice(cut))); let ws, up = false, over = false, beat = 0;
+  const end = () => { if (over) return; over = true; clearInterval(beat); clearTimeout(limit); try { ws.close(); } catch { /* never opened */ } on.down(); }, limit = setTimeout(() => { if (!up) end(); }, 9000);
+  try { ws = new WebSocket(url + base.replace(/\//g, '-')); } catch { setTimeout(end); return { get up() { return false; }, close: end, publish() {}, get backlog() { return 0; } }; }
+  ws.onclose = ws.onerror = end; ws.onopen = () => { if (over) return; up = true; clearTimeout(limit); beat = setInterval(() => { try { ws.send('{"t":"-"}'); } catch { /* closing */ } }, 25000); on.up(); };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data).message; } catch { return; } if (over || !m || !ends.has(m.t) || typeof m.b !== 'string' || m.b.length > 200000) return; let b; try { b = Uint8Array.from(atob(m.b), c => c.charCodeAt(0)); } catch { return; } on.got(base + m.t, b); };
+  return { get up() { return up && !over; }, get backlog() { return ws.bufferedAmount; }, publish(topic, bytes) { if (!up || over) return; let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); try { ws.send(JSON.stringify({ t: topic.slice(base.length), b: btoa(s) })); } catch { /* closing */ } }, close: end };
 }
 // The room code makes both the address of the room on a server and the key that locks what is said there
 async function lockFor(code) {
@@ -88,7 +98,7 @@ async function wire(code, host, cb, only) {
   const net = {
     links, data: (l, o) => { if (!done) cb.data(l, o); },
     over(l) { if (!l.open) return; l.open = false; links.delete(l.id); if (!done) cb.part(l); },
-    post(l, f) { if (!lock || !l.lane) return; const lane = l.lane; lock.seal({ ...f, f: host ? 0 : me }).then(b => { if (lane.mq && lane.mq.up && (!f.u || lane.mq.backlog < 60000)) lane.mq.publish(lock.topic + (host ? '/g/' + l.id : '/h'), b); }); },
+    post(l, f) { if (!lock || !l.lane) return; const lane = l.lane; lock.seal({ ...f, f: host ? 0 : me }).then(b => { const s = Math.floor(performance.now() / 1000); if (lane.sec !== s) { lane.sec = s; lane.n = 0; } if (lane.mq && lane.mq.up && (!f.u || (lane.mq.backlog < 60000 && lane.n < 32))) lane.n++, lane.mq.publish(lock.topic + (host ? '/g/' + l.id : '/h'), b); }); },
   };
   const listen = () => { if (!ready && !done) { ready = true; if (host) cb.ready(); } }, linkTo = id => { let l = links.get(id); if (!l) { l = new Link(id, net); links.set(id, l); } return l; };
   const joined = l => { if (link) return; link = l; cb.open(l); };
@@ -100,10 +110,10 @@ async function wire(code, host, cb, only) {
     const l = links.get('host'); if (!l) return; if (all) { if (!l.near) { l.lane = lane; l.laneAt = now; net.data(l, f.u); } } else l.take(f, lane);
   };
   const hello = lane => { lane.askedAt = performance.now(); asked = asked || lane.askedAt; lock.seal({ h: 1, f: me, t: lane.askedAt }).then(b => lane.mq && lane.mq.publish(lock.topic + '/h', b)); };
-  const openLane = lane => { if (done) return; lane.mq = mqtt(lane.at, host ? [lock.topic + '/h'] : [lock.topic + '/g/' + me, lock.topic + '/all'], {
+  const openLane = lane => { if (done) return; lane.mq = (/\/c\/$/.test(lane.at[0]) ? itty : mqtt)(lane.at, host ? [lock.topic + '/h'] : [lock.topic + '/g/' + me, lock.topic + '/all'], {
     up() { lane.fails = 0; laneUp = laneUp || performance.now(); if (host) listen(); else hello(lane); }, got(t, b) { heard(lane, b, t.endsWith('/all')); },
-    down() { lane.mq = null; lane.ok = false; for (const l of links.values()) if (l.lane === lane) { const next = lanes.find(o => o.mq && o.mq.up && (host || o.ok)); if (next) l.lane = next; } if (!done && !lane.spare) setTimeout(() => openLane(lane), Math.min(20000, 1500 * 2 ** lane.fails++)); } }); };
-  if (lock) for (const [i, at] of [...mine, ...LANES].entries()) { const lane = { at, mq: null, ok: false, fails: 0, spare: false }; lanes.push(lane); setTimeout(() => openLane(lane), mine.length && i >= mine.length ? 700 : 0); }
+    down() { lane.mq = null; lane.ok = false; for (const l of links.values()) if (l.lane === lane) { const next = lanes.find(o => o.mq && o.mq.up && (host || o.ok)); if (next) l.lane = next; } for (const o of lanes) if (!host && o !== lane && (o.late || o.spare) && !o.mq && !done) { o.late = o.spare = false; openLane(o); } if (!done && !lane.spare) setTimeout(() => openLane(lane), Math.min(20000, 1500 * 2 ** lane.fails++)); } }); };
+  if (lock) for (const [i, at] of [...mine, ...LANES].entries()) { const lane = { at, mq: null, ok: false, fails: 0, spare: false }; lanes.push(lane); setTimeout(() => { if (host || !link || !link.lane) openLane(lane); else lane.late = true; }, host || !i ? 0 : 1100); }   // a guest only bothers the spare servers if the first is slow
   // --- direct ---
   (async () => {
     if (only === 'relay') { noHost = true; return; }
@@ -122,7 +132,7 @@ async function wire(code, host, cb, only) {
   const care = setInterval(() => {
     const now = performance.now(); for (const l of [...links.values()]) { l.again(now); if (l.gone && now - l.gone > 4000 && now - l.laneAt > 4000 && l.id !== 'host') { net.over(l); continue; } if (!host && !l.near && l.lane && now - l.laneAt > 2500) { const next = lanes.find(o => o !== l.lane && o.mq && o.mq.up && o.ok); if (next) { l.lane = next; l.laneAt = now; } } }
     if (host) { if (!ready && now - t0 > 16000) { done = true; clearInterval(care); cb.fail('Could not reach any of the servers that connect players. Check your internet connection and try again.'); } return; }
-    if (!link) { for (const l of lanes) if (l.mq && l.mq.up && now - l.askedAt > 1200) hello(l); if (noHost && now - t0 > 3000 && (!lock || (laneUp ? now - laneUp > 7000 : now - t0 > 13000))) { done = true; clearInterval(care); cb.fail('No room has that code. Check it, and make sure the host still has the room open. If it is right, everyone should refresh the page once.'); } return; }
+    if (!link) { for (const l of lanes) if (l.mq && l.mq.up && now - l.askedAt > 1200) hello(l); if (lanes.length && noHost && now - t0 > 1500) for (const l of lanes) if (l.late) { l.late = false; openLane(l); } if (noHost && now - t0 > 3000 && (!lock || (laneUp ? now - laneUp > 7000 : now - t0 > 13000))) { done = true; clearInterval(care); cb.fail('No room has that code. Check it, and make sure the host still has the room open. If it is right, everyone should refresh the page once.'); } return; }
     if (!link.tidy && now - t0 > 9000) { link.tidy = true; const good = lanes.filter(l => l.ok).sort((a, b) => a.rtt - b.rtt); for (const l of lanes) if (l !== link.lane && !good.slice(0, 2).includes(l)) { l.spare = true; if (l.mq) l.mq.close(); } }   // one to use and one or two in reserve
   }, 200);
   const bye = () => { for (const l of [...links.values()]) l.close(); }; addEventListener('pagehide', bye);
@@ -148,7 +158,7 @@ function room(only) {
 }
 (async () => {
   row('match', 'Server that introduces players'); row('udp', 'Direct connections (UDP)'); LANES.forEach((l, i) => row('l' + i, `Relay ${i + 1}: ${new URL(l[0]).hostname}`)); row('relay', 'A whole room over a relay');
-  const topic = 'outslide/check/' + newCode() + newCode(), relays = LANES.map((l, i) => new Promise(end => { let t = 0, up = false; const t0 = performance.now(), m = mqtt(l, [topic + i], { up() { up = true; t = performance.now(); m.publish(topic + i, new Uint8Array([1])); setTimeout(() => { m.close(); }, 5000); }, got() { set('l' + i, true, Math.round(performance.now() - t) + ' ms'); m.close(); end(true); }, down() { if (!rows['l' + i].className) set('l' + i, false, up ? 'silent' : 'blocked or down'); end(rows['l' + i].className === 'ok'); } }); }));
+  const topic = 'outslide/check' + newCode() + newCode() + '/', relays = LANES.map((l, i) => new Promise(end => { let t = 0, up = false; const t0 = performance.now(), m = (/\/c\/$/.test(l[0]) ? itty : mqtt)(l, [topic + i], { up() { up = true; t = performance.now(); m.publish(topic + i, new Uint8Array([1])); setTimeout(() => { m.close(); }, 5000); }, got() { set('l' + i, true, Math.round(performance.now() - t) + ' ms'); m.close(); end(true); }, down() { if (!rows['l' + i].className) set('l' + i, false, up ? 'silent' : 'blocked or down'); end(rows['l' + i].className === 'ok'); } }); }));
   const udp = new Promise(end => { try { const pc = new RTCPeerConnection({ iceServers: [STUN] }); let found = false; pc.createDataChannel('x'); pc.onicecandidate = e => { if (e.candidate && / srflx /.test(e.candidate.candidate)) found = true; if (!e.candidate || found) { pc.close(); end(found); } }; pc.createOffer().then(o => pc.setLocalDescription(o)); setTimeout(() => { pc.close(); end(found); }, 9000); } catch { end(false); } }).then(v => { set('udp', v, v ? 'allowed' : 'blocked'); return v; });
   const match = fetch('https://0.peerjs.com/peerjs/id?' + Math.random()).then(r => r.ok, () => false).then(v => { set('match', v, v ? 'answers' : 'no answer'); return v; });
   const r = await room('relay'); set('relay', r.ok, r.ok ? `works, ${r.ms} ms there and back` : 'does not work'); const n = (await Promise.all(relays)).filter(Boolean).length, u = await udp, m = await match, say = document.getElementById('say');
