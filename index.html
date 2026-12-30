@@ -4220,7 +4220,7 @@ const room = {
 };
 /* Browsers can keep an old copy of the page for a while, and two versions cannot share a room.
    version.txt says what is live now; if this copy is older, load the new one and carry on. */
-const VERSION = '631441d1';
+const VERSION = '245e9e98';
 async function upToDate(code = '', wait = 3000) {                        // false: the page is on its way to being replaced
   if (VERSION === 'dev' || hosted) return true;
   try {
@@ -5111,7 +5111,7 @@ on('sTabs', 'click', e => { if (e.target.dataset.k) shop.tab(e.target.dataset.k)
 on('lStay', 'click', () => { show('leave', false); $('lStay').blur(); }); on('lGo', 'click', () => room.leave());
 show('rHere', !hosted); show('rOpen', !hosted);
 $('rHow').innerHTML = hosted ? `Rooms run on the public page, because this one is not allowed to connect players to each other. Open <a href="${SITE}" target="_blank" rel="noopener">${SITE.slice(8, -1)}</a> and send your friends there.`
-  : "A free public server run by PeerJS introduces the players, then the race goes straight between your computers. The host and each rider can see each other's internet address, so play with people you know.";
+  : "The race goes straight between your computers when your networks allow it, and through a public relay, locked with your room code, when they don't. On a direct connection the host and each rider can see each other's internet address, so play with people you know.";
 // An invite link ends in #CODE
 function invited() {
   const m = /^#([BCDFGHJ-NP-TV-XZ]{5})$/i.exec(location.hash); if (!m || hosted || room.net) return false; if (game.mode !== 'menu') toMenu('rooms');
