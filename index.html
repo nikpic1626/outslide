@@ -232,6 +232,7 @@
   .box.wide { width: min(680px, 94vw); } .box .riders { font-size: 21px; margin-bottom: 18px; } #tRows li { padding: 8px 12px; border-radius: 5px; } #tRows em { width: 148px; text-align: right; } #tRows strong { width: 58px !important; } #tRows em b { color: #ffe27a; } #tRows .head { font-size: 16px; color: var(--soft); padding-bottom: 2px; } #tRows .head strong { font-size: 1em; font-weight: 400; } #tRows .head b { width: calc(1.1em * 21 / 16 + 23px); } #tRows .me, #pRows .me { background: rgba(255,255,255,.14); } #tRows strong, #pRows strong { width: 2.2em; text-align: right; font-size: 1.15em; } #tNext { margin: 0; color: #ffe27a; font-size: 20px; }
   #tFoot { display: flex; align-items: center; justify-content: space-between; gap: 16px; } #tRows .sno { width: 100px; } #tRows .gone { opacity: .5; } #tRows u { text-decoration: none; color: #ff9aa6; font-weight: 700; } #tRows.knockout strong { width: 82px !important; font-size: 1em; font-weight: 400; } #ranks .cut { color: #ffa3ae; } #placing.cut b { color: #ff9aa6; }
   #pClips h3 { margin-top: 4px; } #pClips .mini { display: block; width: 100%; text-align: left; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; font-weight: 400; } #pClips { margin-bottom: 14px; }
+  #rCheck { display: inline-block; margin-top: 8px; font-size: 16px; color: var(--soft); text-underline-offset: 3px; } #rCheck:hover { color: #fff; }
   #gear { position: fixed; top: calc(18px + env(safe-area-inset-top)); right: calc(22px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 9px; font: 700 17px/1 var(--din); color: var(--snow); background: var(--plate); border-radius: 6px; padding: 11px 15px 10px; cursor: pointer; } #gear svg { width: 20px; height: 20px; filter: none; } #gear:hover { background: rgba(24,28,58,.8); } .dead #gear { display: none; }
   #settings { padding: 2.5vh 3vw; z-index: 6; } #gTabs { margin-bottom: 12px; } #gBody { min-height: 318px; font-size: 18px; } #gBody > div { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,.12); } #gBody > div:first-child { border: 0; } #gBody > div > label, #gBody > div > span:first-child { flex: 1; } #gBody small { display: block; font-size: 15px; line-height: 1.3; color: var(--soft); } #gBody output { width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
   #gBody input[type=range] { width: 46%; height: 26px; accent-color: var(--amber); cursor: pointer; } #gBody input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--amber); cursor: pointer; } #gBody .seg { min-width: 52%; } #gBody .seg button { font-size: 16px; padding: 8px 8px 7px; } #gBody .key { min-width: 92px; text-align: center; } #gBody .key.on { background: var(--amber); color: var(--ink); } #gBody textarea { width: 100%; height: 62px; resize: none; font: 14px/1.35 ui-monospace, Menlo, Consolas, monospace; border: 0; border-radius: 5px; padding: 8px 10px; color: var(--ink); background: #f7f9ff; } #gBody > div.tall { display: block; padding: 10px 0; } #gBody .tall .row { margin-top: 8px; gap: 8px; } #gSay { min-height: 1.3em; font-size: 16px; color: var(--green); margin: 4px 0 0 !important; } #gSay.bad { color: #ffb0ba; }
@@ -373,7 +374,7 @@
       <div class="row"><button class="cta mid" id="rOpen"><span>Open a room</span></button><button class="cta alt" id="rSolo"><span>Ride against the computer</span></button></div>
       <div id="rHere"><label for="rIn">Or type a friend's code</label>
         <div class="add"><input id="rIn" maxlength="7" autocomplete="off" spellcheck="false" placeholder="KDTRB"><button class="mini go" id="rJoin">Join</button></div></div>
-      <div id="rSay" role="status"></div>
+      <div id="rSay" role="status"></div><a id="rCheck" target="_blank" rel="noopener">Trouble joining? Check your connection</a>
       <p id="rHow"></p>
     </div>
     <div class="panel pad" id="p-endless"><h2 id="mLevel">Level 1</h2><ul class="goals" id="mGoals"></ul><p id="mBest"></p>
@@ -3430,49 +3431,152 @@ const ghosts = {
    the best moment again (tape, replay and clips, below).
 
    Browsers connect directly to each other (WebRTC). A free public server run
-   by the PeerJS project introduces them; the race does not go through it.
+   by the PeerJS project introduces them. When that road is blocked, everything goes over a relay instead.
    ===================================================================== */
 const hosted = !!(window.claude && window.claude.use);     // claude.ai blocks direct connections, so rooms live on the public page
 const HOME = 'https://nikpic1626.github.io/outslide/', SITE = /^https?:$/.test(location.protocol) && !(window.claude && window.claude.use) && !/^(localhost|127\.)/.test(location.hostname) && !/itch/.test(location.hostname) ? location.origin + location.pathname : HOME;   // where to send people
-const NET = 3, SEATS = 8, ROUNDS = 5, POINTS = [15, 12, 10, 8, 6, 4, 2, 1], STYLE = [8, 5, 3], ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+const NET = 4, SEATS = 8, ROUNDS = 5, POINTS = [15, 12, 10, 8, 6, 4, 2, 1], STYLE = [8, 5, 3], ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 // The more riders you beat, the more it pays, and real people are worth far more than computer ones
 const worth = q => q.bot ? 0.45 * BRAINS[q.bot].pay : 1;
 const prize = (rows, i) => { const all = rows.filter((_, k) => k !== i); if (!all.length) return 0; return Math.max(5, Math.round(20 * rows.slice(i + 1).reduce((a, q) => a + worth(q), 0) + ([100, 60, 30][i] || 10) * all.reduce((a, q) => a + worth(q), 0) / all.length)); };
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', newCode = () => Array.from({ length: 5 }, () => LETTERS[(Math.random() * LETTERS.length) | 0]).join('');
 const PEER_OPTS = {};                                       // empty = PeerJS's own public server
 const myId = (() => { const make = () => newCode() + newCode(); try { return sessionStorage.fallline || (sessionStorage.fallline = make()); } catch { return make(); } })();   // lets you drop out and come back to your points
-/* How two computers find a way to each other. Most connect directly. When a network refuses that (some
-   home wifi, many schools), a relay can pass the race along: put a file called relay.txt next to this
-   page and paste in the list of servers that a relay service gives you. Without it, nothing changes. */
+/*NET-START*/
+/* How riders reach each other. There are two roads, and everybody opens both at once:
+     direct   computer to computer (WebRTC). The quickest, but plenty of home wifi, schools, phone companies and
+              whole countries block it, even between two laptops in one room.
+     relay    through a public message server over an ordinary secure web connection (WebSocket). If you can open
+              this page you can nearly always use it. The first one, itty-sockets, is a free service made for this;
+              the others are open MQTT servers and only step in when it does not answer.
+   You join on whichever works first. While you ride, the direct road is used when it is alive and the relay when it
+   is not, and either can take over in the middle of a race. What goes through a relay is locked with a key made
+   from the room code, so other people on the same server see only noise.
+   To use servers of your own, put a file called relay.txt next to this page. Lines like
+     wss://my-server:8884/mqtt name password        a relay, tried before the public ones
+   and TURN servers, copied as they come from the service, for the direct road. */
+const LANES = [['wss://itty.ws/c/'], ['wss://public.cloud.shiftr.io:443/', 'public', 'public'], ['wss://test.mosquitto.org:8081/'], ['wss://broker.emqx.io:8084/mqtt']];
 const STUN = { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] };
 function readRelay(text) {                                  // takes it however it was copied: JSON or code
   const out = [], get = (b, k) => { const m = new RegExp(`["']?${k}["']?\\s*:\\s*["'\`]([^"'\`]+)["'\`]`).exec(b); return m ? m[1] : ''; };
   for (const b of String(text).split('{').slice(0, 20)) { const urls = [...b.matchAll(/turns?:[\w.-]+(?::\d+)?(?:\?transport=\w+)?/g)].map(m => m[0]).filter(u => u !== 'turn:' ), username = get(b, 'username'), credential = get(b, 'credential'); if (urls.length && username && credential) out.push({ urls, username, credential }); } return out;
 }
-async function ice() {
-  let relay = []; if (/^http/.test(location.protocol) && !hosted) try { const stop = new AbortController(); setTimeout(() => stop.abort(), 3000); const a = await fetch((/itch/.test(location.hostname) ? HOME : '') + 'relay.txt?' + new Date().toISOString().slice(0, 13), { signal: stop.signal }); if (a.ok) relay = readRelay(await a.text()); } catch { /* no relay: direct connections only */ }
-  return { iceServers: [STUN, ...(relay.length ? relay : [{ urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }])] };
+const readLanes = text => String(text).split('\n').map(l => l.trim().split(/\s+/)).filter(l => /^wss:\/\/[\w.-]+(:\d+)?(\/\S*)?$/.test(l[0])).slice(0, 3);
+async function relayFile() {
+  if (!/^http/.test(location.protocol) || hosted) return ''; try { const stop = new AbortController(); setTimeout(() => stop.abort(), 2500); const a = await fetch((/itch/.test(location.hostname) ? HOME : '') + 'relay.txt?' + new Date().toISOString().slice(0, 13), { signal: stop.signal }); return a.ok ? await a.text() : ''; } catch { return ''; }
 }
-
-// Opens the connection. Calls back: ready() host is listening, open(c), data(c, object), part(c), fail(message)
-async function wire(code, host, cb) {
-  for (const url of ['https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js']) {
-    if (window.Peer) break;
-    await new Promise(done => { const s = document.createElement('script'); s.src = url; s.onload = s.onerror = done; document.head.append(s); });
+// Just enough MQTT 3.1.1 to join a server, listen to a few topics and post to others. on: up(), got(topic, bytes), down()
+function mqtt([url, user, pass], topics, on) {
+  const enc = new TextEncoder(), dec = new TextDecoder(), str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }; let ws, buf = new Uint8Array(0), up = false, over = false, beat = 0, seen = performance.now();
+  const post = (head, body, tail) => { const len = body.length + (tail ? tail.length : 0), rl = []; let n = len; do { let d = n % 128; n = (n / 128) | 0; rl.push(n ? d | 128 : d); } while (n); const p = new Uint8Array(1 + rl.length + len); p[0] = head; p.set(rl, 1); p.set(body, 1 + rl.length); if (tail) p.set(tail, 1 + rl.length + body.length); try { ws.send(p); } catch { /* closing */ } };
+  const end = () => { if (over) return; over = true; clearInterval(beat); clearTimeout(limit); try { ws.close(); } catch { /* never opened */ } on.down(); }, limit = setTimeout(() => { if (!up) end(); }, 9000);
+  try { ws = new WebSocket(url, 'mqtt'); } catch { setTimeout(end); return { get up() { return false; }, close: end, publish() {}, get backlog() { return 0; } }; }
+  ws.binaryType = 'arraybuffer'; ws.onclose = ws.onerror = end;
+  ws.onopen = () => post(0x10, [...str('MQTT'), 4, 2 | (user ? 0x80 : 0) | (pass ? 0x40 : 0), 0, 30, ...str('os' + Math.random().toString(36).slice(2, 14)), ...(user ? str(user) : []), ...(pass ? str(pass) : [])]);
+  ws.onmessage = e => {
+    if (over) return; seen = performance.now(); const add = new Uint8Array(e.data), all = new Uint8Array(buf.length + add.length); all.set(buf); all.set(add, buf.length); buf = all;
+    for (;;) {
+      let i = 1, len = 0, m = 1, more = true; while (more) { if (i >= buf.length) return; const b = buf[i++]; len += (b & 127) * m; m *= 128; more = b > 127; if (i > 5) return end(); } if (len > 200000) return end(); if (buf.length < i + len) return;
+      const kind = buf[0] >> 4, qos = (buf[0] >> 1) & 3, p = buf.subarray(i, i + len); buf = buf.slice(i + len);
+      if (kind === 2) { if (p[1]) return end(); post(0x82, [0, 1, ...topics.flatMap(t => [...str(t), 0])]); }
+      else if (kind === 9 && !up) { up = true; clearTimeout(limit); beat = setInterval(() => { if (performance.now() - seen > 40000) return end(); post(0xC0, []); }, 12000); on.up(); }
+      else if (kind === 3) { const n = p[0] * 256 + p[1]; on.got(dec.decode(p.subarray(2, 2 + n)), p.slice(2 + n + (qos ? 2 : 0))); if (over) return; }
+    }
+  };
+  return { get up() { return up && !over; }, get backlog() { return ws.bufferedAmount; }, publish(topic, bytes) { if (up && !over) post(0x30, str(topic), bytes); }, close: end };
+}
+// The same, for itty-sockets: one channel for the whole room, where everybody hears everything and keeps what is theirs
+function itty([url], topics, on) {
+  const cut = topics[0].indexOf('/', topics[0].indexOf('/') + 1), base = topics[0].slice(0, cut), ends = new Set(topics.map(t => t.slice(cut))); let ws, up = false, over = false, beat = 0;
+  const end = () => { if (over) return; over = true; clearInterval(beat); clearTimeout(limit); try { ws.close(); } catch { /* never opened */ } on.down(); }, limit = setTimeout(() => { if (!up) end(); }, 9000);
+  try { ws = new WebSocket(url + base.replace(/\//g, '-')); } catch { setTimeout(end); return { get up() { return false; }, close: end, publish() {}, get backlog() { return 0; } }; }
+  ws.onclose = ws.onerror = end; ws.onopen = () => { if (over) return; up = true; clearTimeout(limit); beat = setInterval(() => { try { ws.send('{"t":"-"}'); } catch { /* closing */ } }, 25000); on.up(); };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data).message; } catch { return; } if (over || !m || !ends.has(m.t) || typeof m.b !== 'string' || m.b.length > 200000) return; let b; try { b = Uint8Array.from(atob(m.b), c => c.charCodeAt(0)); } catch { return; } on.got(base + m.t, b); };
+  return { get up() { return up && !over; }, get backlog() { return ws.bufferedAmount; }, publish(topic, bytes) { if (!up || over) return; let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); try { ws.send(JSON.stringify({ t: topic.slice(base.length), b: btoa(s) })); } catch { /* closing */ } }, close: end };
+}
+// The room code makes both the address of the room on a server and the key that locks what is said there
+async function lockFor(code) {
+  const c = crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder(), bits = new Uint8Array(await c.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('outslide room ' + NET), iterations: 60000 }, await c.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']), 384));
+  const key = await c.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']), topic = 'outslide/' + [...bits.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return { topic, async seal(o) { const iv = crypto.getRandomValues(new Uint8Array(12)), b = new Uint8Array(await c.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(o)))), out = new Uint8Array(12 + b.length); out.set(iv); out.set(b, 12); return out; },
+    async open(b) { return JSON.parse(dec.decode(await c.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12)))); } };
+}
+/* One rider at the other end, however they are reached. Messages that matter are numbered, answered for and sent
+   again until they arrive, in order, over whichever road is open. Positions are just sent; a newer one is coming.
+     frames:  r + o  a numbered message     u  a position     a  "I have everything up to here"     p  still there?     x  goodbye */
+class Link {
+  constructor(id, net) { Object.assign(this, { id, net, direct: null, dirAt: 0, lane: null, laneAt: 0, sent: 0, got: 0, out: new Map(), held: new Map(), open: true, looseAt: 0, probeAt: 0, gone: 0 }); }
+  get near() { return !!(this.direct && this.direct.open && performance.now() - this.dirAt < 1600); }   // the direct road is there, and something came down it just now
+  viaDirect(f) { try { this.direct.send(f); return true; } catch { return false; } }
+  push(f, loose) {
+    const now = performance.now(), d = this.direct; if (this.near) { if (loose && d.dataChannel && d.dataChannel.bufferedAmount > 40000) return; this.viaDirect(f); return; }
+    if (d && d.open && (!this.lane || now - this.probeAt > 400)) { this.probeAt = now; this.viaDirect(this.lane ? { p: 1 } : f); } if (this.lane) this.net.post(this, f);
   }
-  if (!window.Peer) throw new Error('The connection library could not be downloaded. Check your internet connection.');
-  const id = `fall-line-room${NET}-${code}`, peer = new window.Peer(host ? id : id + '-' + newCode() + newCode(), { ...PEER_OPTS, config: { ...await ice(), ...PEER_OPTS.config } }); let done = false, up = false, joined = false;
-  const hook = c => { c.on('open', () => { joined = true; cb.open(c); }); c.on('data', d => cb.data(c, d)); c.on('close', () => { if (!done) cb.part(c); }); };
-  peer.on('open', () => { if (up) return; up = true; if (host) cb.ready(); else hook(peer.connect(id, { reliable: true, serialization: 'json' })); });
-  peer.on('connection', c => { if (host) hook(c); else c.close(); });
-  peer.on('disconnected', () => { if (!done && up) setTimeout(() => { if (!done && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2500); });   // only matters for people who have not joined yet
-  peer.on('error', e => {
-    if (done || joined || (host && up)) return;
-    cb.fail(e.type === 'peer-unavailable' ? 'No room has that code. Check it, and if it is right, everyone should refresh the page once, the host too.'
-      : e.type === 'unavailable-id' ? 'That code is taken. Press Open a room again.' : 'Could not reach the server that introduces players. Try again in a minute.');
-  });
-  return { send(c, o, loose) { if (c && c.open && !(loose && c.dataChannel && c.dataChannel.bufferedAmount > 40000)) try { c.send(o); } catch { /* closing */ } }, close() { done = true; peer.destroy(); } };
+  send(o) { if (!this.open) return; const n = ++this.sent; this.out.set(n, { o, at: performance.now(), tries: 0 }); this.push({ r: n, o, a: this.got }); }
+  loose(o) { const now = performance.now(); if (!this.open || (!this.near && now - this.looseAt < 70)) return; this.looseAt = now; this.push({ u: o, a: this.got }, true); }
+  take(f, how) {                                            // something arrived
+    if (!this.open || !f || typeof f !== 'object') return; const now = performance.now(); this.gone = 0; if (how === 'direct') this.dirAt = now; else { this.lane = how; this.laneAt = now; }
+    if (f.x) return this.net.over(this); if (Number.isFinite(f.a)) for (const n of this.out.keys()) if (n <= f.a) this.out.delete(n);
+    if (Number.isFinite(f.r)) { if (f.r > this.got && f.r < this.got + 200) this.held.set(f.r, f.o); const ready = []; while (this.held.has(this.got + 1)) { ready.push(this.held.get(++this.got)); this.held.delete(this.got); } this.push({ a: this.got }); for (const o of ready) if (this.open) this.net.data(this, o); }
+    else if (f.u) this.net.data(this, f.u); else if (f.p) { if (this.direct && this.direct.open) this.viaDirect({ a: this.got }); }
+  }
+  again(now) { for (const [n, m] of this.out) { if (now - m.at < 500 + 400 * m.tries) continue; m.at = now; m.tries = Math.min(m.tries + 1, 4); const f = { r: n, o: m.o, a: this.got }; if (m.tries > 1 && this.lane && this.near) this.net.post(this, f); this.push(f); } }
+  close() { if (!this.open) return; this.open = false; if (this.direct && this.direct.open) this.viaDirect({ x: 1 }); if (this.lane) this.net.post(this, { x: 1 }); const d = this.direct; setTimeout(() => { try { d && d.close(); } catch { /* gone */ } }, 300); this.net.links.delete(this.id); }
 }
+// Opens the connection. Calls back: ready() host is listening, open(c), data(c, object), part(c), fail(message)
+async function wire(code, host, cb, only) {
+  const me = newCode() + newCode(), t0 = performance.now(), lanes = [], links = new Map(), file = await relayFile(), mine = readLanes(file); let done = false, ready = false, link = null, noHost = false, asked = 0, peer = null, laneUp = 0;
+  const lock = only !== 'direct' && window.crypto && crypto.subtle ? await lockFor(code).catch(() => null) : null;
+  const net = {
+    links, data: (l, o) => { if (!done) cb.data(l, o); },
+    over(l) { if (!l.open) return; l.open = false; links.delete(l.id); if (!done) cb.part(l); },
+    post(l, f) { if (!lock || !l.lane) return; const lane = l.lane; lock.seal({ ...f, f: host ? 0 : me }).then(b => { const s = Math.floor(performance.now() / 1000); if (lane.sec !== s) { lane.sec = s; lane.n = 0; } if (lane.mq && lane.mq.up && (!f.u || (lane.mq.backlog < 60000 && lane.n < 32))) lane.n++, lane.mq.publish(lock.topic + (host ? '/g/' + l.id : '/h'), b); }); },
+  };
+  const listen = () => { if (!ready && !done) { ready = true; if (host) cb.ready(); } }, linkTo = id => { let l = links.get(id); if (!l) { l = new Link(id, net); links.set(id, l); } return l; };
+  const joined = l => { if (link) return; link = l; cb.open(l); };
+  // --- relay ---
+  const heard = async (lane, bytes, all) => {
+    let f; try { f = await lock.open(bytes); } catch { return; } if (done || !f || typeof f !== 'object') return; const now = performance.now();
+    if (host) { const id = String(f.f || ''); if (!/^[A-Z]{10}$/.test(id)) return; if (f.h) { const l = linkTo(id), fresh = !l.lane && !l.direct; if (!l.lane) { l.lane = lane; l.laneAt = now; } if (fresh) cb.open(l); lock.seal({ w: 1, t: f.t }).then(b => lane.mq && lane.mq.publish(lock.topic + '/g/' + id, b)); return; } const l = links.get(id); if (l) l.take(f, lane); else if (!f.x) lock.seal({ x: 1 }).then(b => lane.mq && lane.mq.publish(lock.topic + '/g/' + id, b)); return; }
+    if (f.w) { lane.ok = true; lane.rtt = now - num(f.t, 0, 1e12); const l = linkTo('host'); if (!l.lane) { l.lane = lane; l.laneAt = now; } joined(l); return; }
+    const l = links.get('host'); if (!l) return; if (all) { if (!l.near) { l.lane = lane; l.laneAt = now; net.data(l, f.u); } } else l.take(f, lane);
+  };
+  const hello = lane => { lane.askedAt = performance.now(); asked = asked || lane.askedAt; lock.seal({ h: 1, f: me, t: lane.askedAt }).then(b => lane.mq && lane.mq.publish(lock.topic + '/h', b)); };
+  const openLane = lane => { if (done) return; lane.mq = (/\/c\/$/.test(lane.at[0]) ? itty : mqtt)(lane.at, host ? [lock.topic + '/h'] : [lock.topic + '/g/' + me, lock.topic + '/all'], {
+    up() { lane.fails = 0; laneUp = laneUp || performance.now(); if (host) listen(); else hello(lane); }, got(t, b) { heard(lane, b, t.endsWith('/all')); },
+    down() { lane.mq = null; lane.ok = false; for (const l of links.values()) if (l.lane === lane) { const next = lanes.find(o => o.mq && o.mq.up && (host || o.ok)); if (next) l.lane = next; } for (const o of lanes) if (!host && o !== lane && (o.late || o.spare) && !o.mq && !done) { o.late = o.spare = false; openLane(o); } if (!done && !lane.spare) setTimeout(() => openLane(lane), Math.min(20000, 1500 * 2 ** lane.fails++)); } }); };
+  if (lock) for (const [i, at] of [...mine, ...LANES].entries()) { const lane = { at, mq: null, ok: false, fails: 0, spare: false }; lanes.push(lane); setTimeout(() => { if (host || !link || !link.lane) openLane(lane); else lane.late = true; }, host || !i ? 0 : 1100); }   // a guest only bothers the spare servers if the first is slow
+  // --- direct ---
+  (async () => {
+    if (only === 'relay') { noHost = true; return; }
+    for (const url of ['https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js']) { if (window.Peer || done) break; await new Promise(next => { const s = document.createElement('script'); s.src = url; s.onload = s.onerror = next; setTimeout(next, 7000); document.head.append(s); }); }
+    if (done) return; if (!window.Peer) { noHost = true; return; }
+    const id = `fall-line-room${NET}-${code}`, turn = readRelay(file); let up = false, tries = 0;
+    const hook = (c, l) => { c.on('open', () => { if (done || !l.open) return c.close(); if (l.direct && l.direct !== c) { const old = l.direct; setTimeout(() => old.close(), 1000); } l.direct = c; l.dirAt = performance.now(); l.gone = 0; host ? cb.open(l) : joined(l); }); c.on('data', d => { if (l.direct === c) l.take(d, 'direct'); }); c.on('close', () => { if (l.direct === c) { l.direct = null; l.gone = performance.now(); if (!host && l.open) again(6000); } }); c.on('error', () => {}); };
+    const call = () => { if (done || !peer || peer.destroyed || (link && link.direct)) return; tries++; hook(peer.connect(id, { reliable: true, serialization: 'json' }), linkTo('host')); setTimeout(() => { if (!done && !(link && link.direct)) again(1); }, 12000); }, again = ms => { if (tries < 4) setTimeout(call, ms); };
+    peer = new window.Peer(host ? id : id + '-' + me, { ...PEER_OPTS, config: { iceServers: [STUN, ...(turn.length ? turn : [{ urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }])], ...PEER_OPTS.config } });
+    peer.on('open', () => { if (up) return; up = true; if (host) listen(); else call(); });
+    peer.on('connection', c => { const g = c.peer.slice(id.length + 1); if (host && /^[A-Z]{10}$/.test(g)) hook(c, linkTo(g)); else c.close(); });
+    peer.on('disconnected', () => { if (!done && up) setTimeout(() => { if (!done && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 2500); });
+    peer.on('error', e => { if (e.type === 'peer-unavailable') { noHost = true; if (link) again(8000); } else if (!up) noHost = true; });
+  })();
+  // --- the caretaker: sends again, notices silence, tidies up ---
+  const care = setInterval(() => {
+    const now = performance.now(); for (const l of [...links.values()]) { l.again(now); if (l.gone && now - l.gone > 4000 && now - l.laneAt > 4000 && l.id !== 'host') { net.over(l); continue; } if (!host && !l.near && l.lane && now - l.laneAt > 2500) { const next = lanes.find(o => o !== l.lane && o.mq && o.mq.up && o.ok); if (next) { l.lane = next; l.laneAt = now; } } }
+    if (host) { if (!ready && now - t0 > 16000) { done = true; clearInterval(care); cb.fail('Could not reach any of the servers that connect players. Check your internet connection and try again.'); } return; }
+    if (!link) { for (const l of lanes) if (l.mq && l.mq.up && now - l.askedAt > 1200) hello(l); if (lanes.length && noHost && now - t0 > 1500) for (const l of lanes) if (l.late) { l.late = false; openLane(l); } if (noHost && now - t0 > 3000 && (!lock || (laneUp ? now - laneUp > 7000 : now - t0 > 13000))) { done = true; clearInterval(care); cb.fail('No room has that code. Check it, and make sure the host still has the room open. If it is right, everyone should refresh the page once.'); } return; }
+    if (!link.tidy && now - t0 > 9000) { link.tidy = true; const good = lanes.filter(l => l.ok).sort((a, b) => a.rtt - b.rtt); for (const l of lanes) if (l !== link.lane && !good.slice(0, 2).includes(l)) { l.spare = true; if (l.mq) l.mq.close(); } }   // one to use and one or two in reserve
+  }, 200);
+  const bye = () => { for (const l of [...links.values()]) l.close(); }; addEventListener('pagehide', bye);
+  return {
+    links, lanes, get road() { return !link ? '' : link.near ? 'direct' : 'relay'; },
+    send(c, o, loose) { if (c) loose ? c.loose(o) : c.send(o); },
+    // One message for everybody who is on a relay, instead of one each. Returns who still needs their own
+    cast(o) { const far = [...links.values()].filter(l => l.open && !l.near && l.lane), now = performance.now(); if (far.length < 2) return null; if (now - (this.castAt || 0) >= 70) { this.castAt = now; const ls = new Set(far.map(l => l.lane)); lock.seal({ u: o }).then(b => { for (const lane of ls) if (lane.mq && lane.mq.up && lane.mq.backlog < 60000) lane.mq.publish(lock.topic + '/all', b); }); for (const l of far) if (l.direct && l.direct.open && now - l.probeAt > 400) { l.probeAt = now; l.viaDirect({ p: 1 }); } } return new Set(far); },
+    close() { if (this.shut) return; this.shut = true; bye(); done = true; removeEventListener('pagehide', bye); clearInterval(care); setTimeout(() => { for (const l of lanes) { l.spare = true; if (l.mq) l.mq.close(); } if (peer) peer.destroy(); }, 500); },
+  };
+}
+/*NET-END*/
 
 const hardness = i => MAPS[i].hard ?? i / (SET - 1);
 // Five mountains that get harder as the cup goes on
@@ -3773,11 +3877,11 @@ const room = {
   // ---------------- coming and going ----------------
   async open(host, code, solo = false) {
     this.close(); const now = performance.now();
-    Object.assign(this, { host, code, solo, type: 'classic', rounds: ROUNDS, cut: 0, clip: null, clipOn: 0, moments: [], lastType: '', stopped: 0, ball: null, ballAt: 0, slot: 0, live: false, phase: 'lobby', heat: 0, round: 0, cup: host ? newCup('mixed') : [], racers: [], fin: null, finSeen: 0, heatOn: 0, tableOn: 0, seats: Array(SEATS).fill(null), back: new Map(), rtt: 90, heard: now, sentAt: 0, toldAt: 0, seed: 0, goAt: 0, nextAt: 0, drawn: '', view: '' });
+    Object.assign(this, { host, code, solo, type: 'classic', rounds: ROUNDS, cut: 0, clip: null, clipOn: 0, moments: [], lastType: '', stopped: 0, ball: null, ballAt: 0, slot: 0, live: false, phase: 'lobby', heat: 0, round: 0, cup: host ? newCup('mixed') : [], racers: [], fin: null, finSeen: 0, heatOn: 0, tableOn: 0, seats: Array(SEATS).fill(null), back: new Map(), rtt: 90, heard: now, hostTs: 0, sentAt: 0, toldAt: 0, seed: 0, goAt: 0, nextAt: 0, drawn: '', view: '' });
     this.mine = { rn: 0, ph: 'run', t: 0, d: 0, c: 0, f: 0, k: 0, sc: 0, p: LIM.map(() => 0) };
     clips.list = []; if (solo) { this.net = { send() {}, close() {} }; this.seats[0] = { ...readSeat(this.card(), 0), id: myId, pts: 0, wins: 0, place: 0, gain: 0, st: null }; for (let i = 0; i < 5; i++) bots.add(save.bots || 2); this.timer = setInterval(() => this.beat(), 45); this.token = {}; return this.arrive(); }
     rSay(host ? 'Opening the room...' : 'Looking for the room...'); const token = this.token = {}, only = f => (...a) => { if (this.token === token) f(...a); };
-    this.limit = setTimeout(only(() => { if (!this.live) { this.close(); rSay('Could not connect. The code may be old, or one of your networks blocks direct connections. On a phone, turn wifi off and use mobile data. On a computer, try a phone hotspot.', true); } }), 18000);
+    this.limit = setTimeout(only(() => { if (!this.live) { this.close(); rSay('Could not connect. Check the code, and that the host still has the room open. If it keeps happening, everyone should refresh the page, then try another network.', true); } }), 25000);
     try {
       const net = await wire(code, host, {
         ready: only(() => { this.seats[0] = { ...readSeat(this.card(), 0), id: myId, pts: 0, wins: 0, place: 0, gain: 0, st: null }; this.arrive(); }),
@@ -3816,7 +3920,7 @@ const room = {
       q.heard = now; Object.assign(q, readSeat(d, q.slot)); return this.tell();
     }
     if (!q) return; q.heard = now;
-    if (d.k === 's') { q.st = readState(d.a) || q.st; q.at = now; q.ec = num(d.ts, 0, 1e12); this.echo(d, q); this.beat(); }
+    if (d.k === 's') { if (num(d.ts, 0, 1e12) < (q.ec || 0)) return; q.st = readState(d.a) || q.st; q.at = now; q.ec = num(d.ts, 0, 1e12); this.echo(d, q); this.beat(); }
     else if (d.k === 'hit') this.deliver(int(d.to, 0, SEATS - 1), q.slot, num(d.m, 0, 1), d.h);
     else if (d.k === 'mom' && d.h === this.heat) this.moment({ type: d.type === 'close' ? 'close' : 'trick', slot: q.slot, at: num(d.at, 0, 1e4), long: num(d.long, 0, 6), v: num(d.v, 0, 1e6), name: readText(d.name) });
     else if (d.k === 'snow' && d.h === this.heat) this.smash(int(d.by, 0, SEATS - 1), q.slot, !!d.hit);
@@ -3906,7 +4010,7 @@ const room = {
     if (d.k === 'old') { this.close(); return rSay('You have a different version of the game from the host. Refresh the page, everyone, and try again.', true); }
     if (d.k === 'bye') return this.lost(`${this.hostName()} closed the room.`);
     if (d.k === 's' && this.live) {
-      this.hostTs = num(d.ts, 0, 1e12); this.echo(d, this);
+      if (num(d.ts, 0, 1e12) < (this.hostTs || 0)) return; const mine = Array.isArray(d.e) && d.e.find(e => Array.isArray(e) && e[0] === this.slot); this.hostTs = num(d.ts, 0, 1e12); this.echo(mine ? { ec: mine[1], eh: mine[2] } : d, this);
       for (const e of Array.isArray(d.l) ? d.l.slice(0, SEATS) : []) { if (!Array.isArray(e)) continue; const q = this.seats[int(e[0], 0, SEATS - 1)], st = readState(e[2]); if (q && st && q.slot !== this.slot) { q.st = st; q.at = now; q.lag = num(e[1], 0, 2000) + this.rtt / 2; } }
     } else if (d.k === 'hit' && this.live) this.hit(int(d.by, 0, SEATS - 1), num(d.m, 0, 1), d.h);
     else if (d.k === 'snow' && this.live) { if (d.h === this.heat) this.landed(int(d.to, 0, SEATS - 1), !!d.hit); }
@@ -3943,7 +4047,8 @@ const room = {
       const a = packState(this.mine), ts = Math.round(now);
       if (!this.host) return this.net.send(this.hostConn, { k: 's', a, ts, ec: this.hostTs || 0, eh: Math.round(now - this.heard) }, true);
       const all = [[0, 0, a]]; for (const q of this.others()) if (q.st) all.push([q.slot, Math.round(now - q.at + q.rtt / 2), packState(q.st)]);
-      for (const q of this.others()) this.net.send(q.conn, { k: 's', l: all.filter(e => e[0] !== q.slot), ts, ec: q.ec || 0, eh: Math.round(now - q.heard) }, true);
+      const far = this.net.cast && this.net.cast({ k: 's', l: all, ts, e: this.others().filter(q => !q.bot).map(q => [q.slot, q.ec || 0, Math.round(now - q.heard)]) });
+      for (const q of this.others()) if (!(far && far.has(q.conn))) this.net.send(q.conn, { k: 's', l: all.filter(e => e[0] !== q.slot), ts, ec: q.ec || 0, eh: Math.round(now - q.heard) }, true);
     } finally { this.busy = false; }
   },
   measure() {
@@ -4115,7 +4220,7 @@ const room = {
 };
 /* Browsers can keep an old copy of the page for a while, and two versions cannot share a room.
    version.txt says what is live now; if this copy is older, load the new one and carry on. */
-const VERSION = 'c727917e';
+const VERSION = '631441d1';
 async function upToDate(code = '', wait = 3000) {                        // false: the page is on its way to being replaced
   if (VERSION === 'dev' || hosted) return true;
   try {
@@ -4124,7 +4229,7 @@ async function upToDate(code = '', wait = 3000) {                        // fals
     location.replace(location.pathname + '?v=' + v + (code ? '#' + code : location.hash)); return false;
   } catch { return true; }
 }
-const rSay = (t, bad) => { $('rSay').textContent = t; $('rSay').className = bad ? 'bad' : 'ok'; };
+$('rCheck').href = SITE.replace(/[^/]*$/, '') + 'check.html'; const rSay = (t, bad) => { $('rSay').textContent = t; $('rSay').className = bad ? 'bad' : 'ok'; };
 const SCREENS = ['start', 'over', 'pause', 'leave', 'lobby', 'table', 'podium', 'shop', 'replay', 'turn', 'settings'];
 const hideScreens = () => { for (const id of SCREENS) show(id, false); };
 // Quick reactions: a face over the rider's head, and a line in the corner so you see it wherever you are looking

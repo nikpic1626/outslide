@@ -150,18 +150,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // Opens a room and joins it, both from here, over one road
 function room(only) {
   return new Promise(async end => {
-    const code = newCode(), times = []; let host, guest, over = false; const stop = (ok, ms) => { if (over) return; over = true; if (guest) guest.close(); if (host) setTimeout(() => host.close(), 300); end({ ok, ms }); }; setTimeout(() => stop(false), 18000);
+    const code = newCode(), times = []; let host, guest, conn, over = false; const stop = (ok, ms) => { if (over) return; over = true; const via = ok && conn && conn.lane && !conn.near ? new URL(conn.lane.at[0]).hostname : ''; if (guest) guest.close(); if (host) setTimeout(() => host.close(), 300); end({ ok, ms, via }); }; setTimeout(() => stop(false), 18000);
     host = await wire(code, true, { async ready() { guest = await wire(code, false, {
-      open(c) { c.send({ ping: performance.now() }); }, data(c, o) { times.push(performance.now() - o.pong); if (times.length < 6) c.send({ ping: performance.now() }); else stop(true, Math.round(times.sort((a, b) => a - b)[2])); }, part() {}, fail() { stop(false); } }, only); },
+      open(c) { conn = c; c.send({ ping: performance.now() }); }, data(c, o) { times.push(performance.now() - o.pong); if (times.length < 6) c.send({ ping: performance.now() }); else stop(true, Math.round(times.sort((a, b) => a - b)[2])); }, part() {}, fail() { stop(false); } }, only); },
       open() {}, data(c, o) { c.send({ pong: o.ping }); }, part() {}, fail() { stop(false); } }, only);
   });
 }
 (async () => {
   row('match', 'Server that introduces players'); row('udp', 'Direct connections (UDP)'); LANES.forEach((l, i) => row('l' + i, `Relay ${i + 1}: ${new URL(l[0]).hostname}`)); row('relay', 'A whole room over a relay');
-  const topic = 'outslide/check' + newCode() + newCode() + '/', relays = LANES.map((l, i) => new Promise(end => { let t = 0, up = false; const t0 = performance.now(), m = (/\/c\/$/.test(l[0]) ? itty : mqtt)(l, [topic + i], { up() { up = true; t = performance.now(); m.publish(topic + i, new Uint8Array([1])); setTimeout(() => { m.close(); }, 5000); }, got() { set('l' + i, true, Math.round(performance.now() - t) + ' ms'); m.close(); end(true); }, down() { if (!rows['l' + i].className) set('l' + i, false, up ? 'silent' : 'blocked or down'); end(rows['l' + i].className === 'ok'); } }); }));
+  const topic = 'outslide/check' + newCode() + newCode() + '/', relays = LANES.map((l, i) => new Promise(end => {
+    let t = 0, got = false; const make = /\/c\/$/.test(l[0]) ? itty : mqtt, shut = () => { for (const m of [a, b]) if (m) m.close(); }, down = () => { if (!rows['l' + i].className) set('l' + i, false, 'blocked or down'); end(got); }; let b = null;
+    const a = make(l, [topic + i], { up() { b = make(l, [topic + i + 'b'], { up() { t = performance.now(); b.publish(topic + i, new Uint8Array([1])); setTimeout(shut, 5000); }, got() {}, down }); }, got() { got = true; set('l' + i, true, Math.round(performance.now() - t) + ' ms'); end(true); setTimeout(shut); }, down });
+  }));
   const udp = new Promise(end => { try { const pc = new RTCPeerConnection({ iceServers: [STUN] }); let found = false; pc.createDataChannel('x'); pc.onicecandidate = e => { if (e.candidate && / srflx /.test(e.candidate.candidate)) found = true; if (!e.candidate || found) { pc.close(); end(found); } }; pc.createOffer().then(o => pc.setLocalDescription(o)); setTimeout(() => { pc.close(); end(found); }, 9000); } catch { end(false); } }).then(v => { set('udp', v, v ? 'allowed' : 'blocked'); return v; });
   const match = fetch('https://0.peerjs.com/peerjs/id?' + Math.random()).then(r => r.ok, () => false).then(v => { set('match', v, v ? 'answers' : 'no answer'); return v; });
-  const r = await room('relay'); set('relay', r.ok, r.ok ? `works, ${r.ms} ms there and back` : 'does not work'); const n = (await Promise.all(relays)).filter(Boolean).length, u = await udp, m = await match, say = document.getElementById('say');
+  const r = await room('relay'); set('relay', r.ok, r.ok ? `works through ${r.via}, ${r.ms} ms there and back` : 'does not work'); const n = (await Promise.all(relays)).filter(Boolean).length, u = await udp, m = await match, say = document.getElementById('say');
   if (r.ok) { say.className = 'ok'; say.textContent = u && m ? 'This network is good for rooms. Both ways of connecting work.' : 'You can play in rooms here. Direct connections are blocked, so the game will use a relay.'; } else if (u && m) { say.className = 'ok'; say.textContent = 'Rooms should work here over direct connections, but there is no relay to fall back on.'; } else { say.className = 'no'; say.textContent = 'This network blocks both ways of connecting. Try mobile data or another wifi, and send a picture of this page to whoever runs the game.'; }
   document.title = (r.ok ? 'OK ' : 'NO ') + 'Outslide connection check';
 })();
